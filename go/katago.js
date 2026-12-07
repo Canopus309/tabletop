@@ -8,6 +8,8 @@
 'use strict';
 const Kata = (() => {
   const NF = 22, NG = 19, BATCH = 8;
+  // 다른 폴더의 페이지(예: go/scan/)에서 쓸 때 vendor/ · models/ 앞에 붙일 경로 (window.KATA_BASE = '../')
+  const BASE = (typeof window !== 'undefined' && window.KATA_BASE) || '';
   let net = null, desc = null, backend = '', loading = null;
 
   // ================= 모델 파서 (KataGo .bin, 모델 버전 8~11) =================
@@ -536,7 +538,7 @@ const Kata = (() => {
     const m = MODELS[key];
     if (m && m.file && location.protocol !== 'file:') {
       try {
-        const res = await fetch(m.file);
+        const res = await fetch(BASE + m.file);
         if (res.ok) {
           const total = +res.headers.get('content-length') || 0;
           let got = 0;
@@ -545,7 +547,7 @@ const Kata = (() => {
         }
       } catch (e) { console.warn('[KataGo] ' + m.file + ' 를 받지 못해 b6로 대신합니다', e); }
     }
-    if (!window.KATAGO_MODEL_B64) await loadScript('models/katago-b6.js');
+    if (!window.KATAGO_MODEL_B64) await loadScript(BASE + 'models/katago-b6.js');
     return { key: 'b6', raw: await decodeModel() };
   }
   // 9줄 시험 국면으로 백엔드 출력이 CPU 계산과 같은지 확인
@@ -570,8 +572,8 @@ const Kata = (() => {
     loading = (async () => {
       onStatus('AI 엔진 불러오는 중…');
       if (typeof DecompressionStream === 'undefined') throw new Error('이 브라우저는 압축 해제를 지원하지 않습니다');
-      await loadScript('vendor/tf.min.js');
-      if (navigator.gpu) { try { await loadScript('vendor/tf-backend-webgpu.min.js'); } catch (e) { } }
+      await loadScript(BASE + 'vendor/tf.min.js');
+      if (navigator.gpu) { try { await loadScript(BASE + 'vendor/tf-backend-webgpu.min.js'); } catch (e) { } }
       const mb = await modelBytes(wantModel, onStatus);
       desc = parseModel(mb.raw); modelKey = mb.key;
       onStatus('AI 엔진 준비 중…');
@@ -582,7 +584,7 @@ const Kata = (() => {
       const cpuNet = net;
       // WASM(그래픽 가속이 없는 폰용)은 .wasm 파일을 받아야 해서 file:// 에서는 쓰지 않는다
       if (location.protocol !== 'file:') {
-        try { await loadScript('vendor/tf-backend-wasm.min.js'); tf.wasm.setWasmPaths(new URL('vendor/', location.href).href); } catch (e) { }
+        try { await loadScript(BASE + 'vendor/tf-backend-wasm.min.js'); tf.wasm.setWasmPaths(new URL(BASE + 'vendor/', location.href).href); } catch (e) { }
       }
       // 결과가 CPU 계산과 같은 백엔드 중에서 가장 빠른 것을 고른다 (기기마다 다르므로 직접 재 본다)
       let best = { be: 'cpu', ms: Infinity, net: cpuNet };
@@ -659,6 +661,15 @@ const Kata = (() => {
     await search(root, state.komi, o);
     return { root, stats: rootStats(root), rootWinrate: (-root.wl / root.n + 1) / 2, rootLead: -root.lead / root.n };
   }
+  // 판(Board)을 그대로 읽기 (수순 기록 없이: 사활 문제처럼 돌을 늘어놓은 국면용)
+  async function analyzeBoard(board, komi, o) {
+    const cb = new Board(board.n); cb.copyFrom(board);
+    const root = new KNode(null, -1, cb); root.isRoot = true;
+    return queue(async () => {
+      await search(root, komi, o);
+      return { root, stats: rootStats(root), rootWinrate: (-root.wl / root.n + 1) / 2, visits: root.n };
+    });
+  }
   // 대칭 8개 평균으로 소유권(흑 관점, 보드 좌표 p 기준)과 집 차이(흑 관점)
   async function ownership(state) {
     const root = rootFromState(state), b = root.board;
@@ -676,6 +687,6 @@ const Kata = (() => {
     return { moves: r.moves, priors: r.priors, winrate: (r.wl + 1) / 2, lead: r.lead, board: root.board };
   }
 
-  return { load, setModel, evalPositions, get model() { return modelKey; }, warmup, analyze, think, ponder, stopPonder, resetSession, ownership, policyEval, ttScore, get backend() { return backend; }, get ready() { return !!net; }, _internal: { parseModel, buildNet, rootFromState, encode, ladders, evalNodes, search, rootStats, setNet: (n) => { net = n; }, getNet: () => net, getDesc: () => desc,
+  return { load, setModel, evalPositions, analyzeBoard, get model() { return modelKey; }, warmup, analyze, think, ponder, stopPonder, resetSession, ownership, policyEval, ttScore, get backend() { return backend; }, get ready() { return !!net; }, _internal: { parseModel, buildNet, rootFromState, encode, ladders, evalNodes, search, rootStats, setNet: (n) => { net = n; }, getNet: () => net, getDesc: () => desc,
     async useModelBytes(raw) { const d = parseModel(raw); const old = net; net = buildNet(d); desc = d; if (old) old.dispose(); sess.root = null; return d.name; } } };
 })();

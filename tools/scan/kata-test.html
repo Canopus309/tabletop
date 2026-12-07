@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>사진 문제 AI 판정 시험</title>
+<style>body{font:13px/1.5 monospace;margin:10px}</style>
+<pre id="o">…</pre>
+<script>window.KATA_BASE = '../../go/';</script>
+<script src="../../go/board.js"></script>
+<script src="../../go/learn/tsumego.js"></script>
+<script src="../../go/katago.js"></script>
+<script src="../../go/scan/setup.js"></script>
+<script src="samples.js"></script>
+<script>
+// 샘플 문제를 KataGo 판(문제 밖을 채운 판)으로 만들어 수읽기 → 좋은 수와 승률. ?model=b15&visits=600&ids=1,6
+const Q = new URLSearchParams(location.search), COLS = 'ABCDEFGHJKLMNOPQRST', o = document.getElementById('o'), log = s => o.textContent += '\n' + s;
+const xyOf = t => [COLS.indexOf(t[0]), 19 - +t.slice(1)], nm = (b, p) => p === PASS ? '패스' : (([x, y]) => COLS[x] + (19 - y))(b.xy(p));
+(async () => {
+  o.textContent = '';
+  const info = await Kata.load(s => { }, Q.get('model') || 'b10');
+  log('엔진 ' + JSON.stringify(info));
+  const ids = (Q.get('ids') || '1,2,3,4,5,6').split(',').map(Number), V = +(Q.get('visits') || 400);
+  const res = {};
+  for (const smp of SAMPLES.filter(s => ids.includes(s.id))) {
+    const st = new Uint8Array(361);
+    for (const [c, list] of [[1, smp.B], [2, smp.W]]) for (const t of list.split(' ')) { const [x, y] = xyOf(t); st[y * 19 + x] = c; }
+    const [a, b] = smp.win.split(':').map(xyOf), win = { x0: a[0], y0: a[1], x1: b[0], y1: b[1] };
+    const target = Q.get('t' + smp.id) ? xyOf(Q.get('t' + smp.id)) : ScanSetup.guess(st, win);
+    const r = ScanSetup.build({ st, win, target, toPlay: smp.toPlay === 'W' ? 2 : 1 });
+    const D = 3 - r.pr.attacker, k = ScanSetup.kataFrame(r.pr.board, r.region, D);
+    const t0 = performance.now();
+    const an = await Kata.analyzeBoard(k.board, k.komi, { visits: V, time: 60000, batch: 16 });
+    const top = an.stats.slice(0, 6).map(s => `${nm(k.board, s.move)} ${s.visits} ${(s.winrate * 100).toFixed(0)}%`).join(' · ');
+    log(`#${smp.id} ${smp.toPlay}선 목표 ${nm(k.board, r.pr.target)} (${D === 1 ? '흑' : '백'} 수비) 덤 ${k.komi} · 승률 ${(an.rootWinrate * 100).toFixed(1)}% · ${an.visits}회 ${Math.round(performance.now() - t0)}ms\n   ${top}`);
+    res[smp.id] = an.stats.slice(0, 3).map(s => [nm(k.board, s.move), +(s.winrate).toFixed(3)]);
+  }
+  window.RES = res; log('끝');
+})().catch(e => log('오류 ' + e.stack));
+</script>

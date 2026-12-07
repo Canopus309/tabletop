@@ -1,5 +1,5 @@
 // 오프라인 캐시: 한 번 열면 인터넷 없이도 실행됩니다. (Table Top 전체: 홈 + 각 게임)
-const CACHE = 'tabletop-v45';
+const CACHE = 'tabletop-v46';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './icon.svg',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
@@ -8,6 +8,7 @@ const FILES = [
   // 바둑
   './go/', './go/index.html', './go/home/', './go/home/index.html', './go/online/', './go/online/index.html', './go/online/core.js', './go/online/play.js', './go/aug/', './go/aug/index.html', './go/aug/aug.js', './go/aug/augboard.js', './go/aug/augstate.js', './go/aug/ai.js', './go/aug/online/', './go/aug/online/index.html', './go/aug/online/core.js', './go/board.js', './go/katago.js',
   './go/learn/', './go/learn/index.html', './go/learn/problems.js', './go/learn/tsumego.js',
+  './go/scan/', './go/scan/index.html', './go/scan/scan.js', './go/scan/recog.js', './go/scan/setup.js', './go/scan/worker.js',
   './go/vendor/tf.min.js', './go/vendor/tf-backend-webgpu.min.js', './go/vendor/tf-backend-wasm.min.js',
   './go/vendor/tfjs-backend-wasm.wasm', './go/vendor/tfjs-backend-wasm-simd.wasm', './go/vendor/tfjs-backend-wasm-threaded-simd.wasm',
   './go/models/g170e-b10c128.bin.gz',

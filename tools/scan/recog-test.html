@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>사진 인식 시험</title>
+<style>body{font:13px/1.5 monospace;margin:10px}canvas{max-width:300px;border:1px solid #ccc;margin:4px}</style>
+<pre id="o">…</pre><div id="cv"></div>
+<script src="samples.js"></script>
+<script src="../../go/scan/recog.js"></script>
+<script>
+// 샘플 캡처(samples/s1..s6.jpg, 저장소에 올리지 않음)를 읽어 손으로 옮긴 정답(samples.js)과 비교한다
+const COLS = 'ABCDEFGHJKLMNOPQRST', o = document.getElementById('o'), log = s => o.textContent += '\n' + s;
+const xyOf = t => [COLS.indexOf(t[0]), 19 - +t.slice(1)];
+(async () => {
+  o.textContent = '';
+  const res = [];
+  for (const smp of SAMPLES) {
+    const im = new Image(); im.src = 'samples/s' + smp.id + '.jpg'; await im.decode();
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const t0 = performance.now(), r = ScanRecog.recognize(g.getImageData(0, 0, c.width, c.height)), ms = Math.round(performance.now() - t0);
+    const [a, b] = smp.win.split(':').map(xyOf), cols = b[0] - a[0] + 1, rows = b[1] - a[1] + 1;
+    let line = `#${smp.id} ${ms}ms 간격 ${r.s} · 줄 ${r.cols}x${r.rows} (정답 ${cols}x${rows}) · 끝 ${JSON.stringify(r.edges)} ext ${JSON.stringify(r.ext)}`;
+    let bad = [];
+    // 잘린 쪽 끝 줄(사진 가장자리에 걸친 줄)은 못 찾을 수 있다: 판 끝(위·오른쪽) 기준으로 맞춰 겹치는 곳만 비교
+    if (r.ok && r.cols <= cols && r.rows <= rows && cols - r.cols <= 1 && rows - r.rows <= 1) {
+      const offX = cols - r.cols;
+      const truth = new Uint8Array(rows * cols);
+      for (const [cc, list] of [[1, smp.B], [2, smp.W]]) for (const t of list.split(' ')) { const [x, y] = xyOf(t); truth[(y - a[1]) * cols + (x - a[0])] = cc; }
+      for (let k = 0; k < r.rows * r.cols; k++) { const tk = (k / r.cols | 0) * cols + k % r.cols + offX; if (truth[tk] !== r.st[k]) bad.push(`${COLS[a[0] + tk % cols]}${19 - (a[1] + (tk / cols | 0))}: ${'.XO'[r.st[k]]}→${'.XO'[truth[tk]]} ${JSON.stringify(r.feat[k])}`); }
+      for (let tk = 0; tk < rows * cols; tk++) if (truth[tk] && ((tk / cols | 0) >= r.rows || tk % cols < offX)) bad.push('놓친 줄에 돌 ' + tk);
+      line += ` · 틀린 칸 ${bad.length} · 확신 낮음 ${r.unsure.length}`;
+    } else line += ' · 줄 수 틀림';
+    log(line); bad.forEach(x => log('   ' + x));
+    // 그림: 찾은 줄과 돌
+    g.lineWidth = 2;
+    for (const x of r.xs || []) { g.strokeStyle = 'rgba(0,120,255,.6)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); }
+    for (const y of r.ys || []) { g.strokeStyle = 'rgba(0,120,255,.6)'; g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); }
+    if (r.ok) for (let j = 0; j < r.rows; j++) for (let i = 0; i < r.cols; i++) { const v = r.st[j * r.cols + i]; if (!v) continue; g.fillStyle = v === 1 ? 'red' : 'lime'; g.beginPath(); g.arc(r.xs[i], r.ys[j], 8, 0, 7); g.fill(); }
+    document.getElementById('cv').appendChild(c);
+    res.push({ id: smp.id, bad: bad.length, sizeOk: r.cols === cols && r.rows === rows });
+  }
+  window.RES = res; log('끝');
+})().catch(e => log('오류 ' + e.stack));
+</script>

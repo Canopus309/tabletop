@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)">
+<title>사진 문제 · Table Top</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<link rel="icon" href="../../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Table Top">
+<link rel="stylesheet" href="../../common/base.css">
+<link rel="stylesheet" href="../../common/learn.css">
+<style>
+.intro h2{margin:0 0 6px;font-size:20px;letter-spacing:-.02em}
+.intro p{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.6}
+.intro .primary{display:flex;align-items:center;justify-content:center;gap:8px}
+.intro .primary svg{width:20px;height:20px}
+.intro .ghost{margin-top:8px}
+.intro small{display:block;margin-top:12px;color:var(--muted);font-size:12.5px;line-height:1.55}
+h3.sec{margin:22px 2px 10px;font-size:15px;color:var(--muted);font-weight:600}
+.srow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel);box-shadow:var(--shadow);cursor:pointer}
+.srow canvas{flex:none;width:64px;height:64px;border-radius:8px}
+.srow .t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.srow .t b{font-size:15px}
+.srow .t small{font-size:12.5px;color:var(--muted)}
+.srow .del{flex:none;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+.srow .del svg{width:18px;height:18px}
+.srow.done .t b::after{content:" ✓";color:var(--accent)}
+.empty{color:var(--muted);font-size:13.5px;margin:0 2px}
+.seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--chip);margin-top:10px}
+.seg button{flex:1;padding:8px 4px;border-radius:9px;border:0;background:transparent;font-weight:600;font-size:13.5px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.lbl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:13.5px;color:var(--muted);font-weight:600}
+.lbl .seg{margin:0;flex:0 0 auto}
+.lbl .seg button{padding:7px 12px}
+.help{margin:10px 0 0;font-size:13px;line-height:1.55;color:var(--muted)}
+.edges{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
+.edges button{padding:8px 0;border-radius:9px;border:1px solid var(--line);background:transparent;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
+.edges button.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.goal{margin:12px 0 0;display:flex;align-items:center;gap:8px;font-size:15.5px;font-weight:700}
+#photo{display:block;width:100%;margin-top:8px;border-radius:10px;border:1px solid var(--line)}
+.tags span.exact{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.tags span.ai{background:color-mix(in srgb,#c58a1b 16%,transparent);color:#a8740f}
+.spin{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
+.spin i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:bl 1s infinite}
+.spin i:nth-child(2){animation-delay:.15s}.spin i:nth-child(3){animation-delay:.3s}
+@keyframes bl{0%,80%,100%{opacity:.2}40%{opacity:1}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <a class="home-btn" id="back" href="../learn/" title="바둑 학습으로" aria-label="뒤로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>
+    <svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#d9a956"/><circle cx="12" cy="13" r="7" fill="#151515"/><circle cx="20.5" cy="19.5" r="7" fill="#fafafa" stroke="#bbb"/></svg>
+    <span id="hTitle">사진 문제</span>
+  </div>
+  <div class="hbtns">
+    <a class="icon-btn" href="../" title="대국하기" aria-label="대국하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="homeView">
+    <div class="card intro">
+      <h2>사진으로 사활 풀기</h2>
+      <p>사활 문제 사진이나 화면 캡처를 고르면 판을 읽어 들여, 사활 문제처럼 직접 놓아 보며 풀 수 있어요. 정답도 볼 수 있어요.</p>
+      <label class="primary" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>사진 고르기</label>
+      <input type="file" id="file" accept="image/*" hidden>
+      <button class="ghost" id="bBlank">빈 판에 직접 놓기</button>
+      <small>화면 캡처가 가장 잘 읽혀요. 문제 부분만 잘라서 고르면 더 정확해요. 책은 바로 위에서 반듯하게 찍어 주세요.</small>
+    </div>
+    <h3 class="sec">저장한 문제</h3>
+    <div class="rows" id="saved"></div>
+  </section>
+
+  <section id="stageView" class="stage hidden">
+    <div class="board-col"><div id="bw"><canvas id="cv" aria-label="문제 바둑판"></canvas></div></div>
+    <aside class="panel">
+      <div id="editPanel">
+        <div class="card">
+          <p class="ptitle">판 확인</p>
+          <p class="prompt">사진과 같은지 확인하세요</p>
+          <div class="seg" id="tools">
+            <button data-tool="stone" class="on">돌 고치기</button>
+            <button data-tool="target">노릴 돌</button>
+            <button data-tool="region">문제 영역</button>
+          </div>
+          <p class="help" id="toolHelp"></p>
+          <div class="lbl">차례<div class="seg" id="turnSeg"><button data-c="1">흑</button><button data-c="2">백</button></div></div>
+          <p class="goal" id="goal"></p>
+          <div class="lbl" style="margin-top:14px">판 끝 (진한 테두리)</div>
+          <div class="edges" id="edges"><button data-e="t">위</button><button data-e="b">아래</button><button data-e="l">왼쪽</button><button data-e="r">오른쪽</button></div>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <button class="primary" id="bSolve">풀기</button>
+          <div class="nav2"><button class="ghost" id="bEditHome">목록</button><label class="ghost" for="file" style="text-align:center;flex:2">다른 사진</label></div>
+        </div>
+        <div class="card hidden" id="photoCard" style="margin-top:12px"><p class="ptitle" style="margin:0">고른 사진</p><img id="photo" alt="고른 사진"></div>
+      </div>
+      <div id="solvePanel" class="hidden">
+        <div class="card">
+          <p class="ptitle" id="sTitle"></p>
+          <p class="prompt" id="sPrompt"></p>
+          <div class="tags" id="sTags"></div>
+          <p class="msg" id="sMsg"></p>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <div class="btns">
+            <button class="act" id="bRetry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>다시</button>
+            <button class="act" id="bHint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>힌트</button>
+            <button class="act" id="bShow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>정답</button>
+          </div>
+          <div class="nav2"><button class="ghost" id="bHome">목록</button><button class="ghost" id="bEdit" style="flex:2">판 고치기</button></div>
+        </div>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<dialog id="dlgConfirm">
+  <div class="dlg">
+    <h2 id="cfTitle"></h2>
+    <p id="cfText" style="margin:0 0 16px;color:var(--muted);font-size:14px"></p>
+    <div class="dlg-actions"><button type="button" class="ghost" data-close="no">취소</button><button type="button" class="primary" data-close="yes" id="cfYes"></button></div>
+  </div>
+</dialog>
+<div id="toast"></div>
+<script>window.KATA_BASE = '../';</script>
+<script src="../../common/ui.js"></script>
+<script src="../board.js"></script>
+<script src="../learn/tsumego.js"></script>
+<script src="../katago.js"></script>
+<script src="recog.js"></script>
+<script src="setup.js"></script>
+<script src="scan.js"></script>
+</body>
+</html>

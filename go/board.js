@@ -30,6 +30,8 @@ class Board{
     this.ko=b.ko;this.turn=b.turn;this.passes=b.passes;this.caps[1]=b.caps[1];this.caps[2]=b.caps[2];
     this.last=b.last;this.moveNum=b.moveNum;
   }
+  // 빠른 복사 (Board 전용: 하위 클래스의 추가 배열은 복사하지 않는다)
+  clone(){const o=Object.create(Board.prototype);Object.assign(o,this);o.c=this.c.slice();o.empty=this.empty.slice();o.eidx=this.eidx.slice();o.caps=this.caps.slice();return o;}
   xy(p){return [p%this.W-1,(p/this.W|0)-1];}
   pt(x,y){return (y+1)*this.W+x+1;}
   addE(p){this.eidx[p]=this.ne;this.empty[this.ne++]=p;}

@@ -17,60 +17,78 @@
 'use strict';
 const Tsumego = (() => {
   // ---------- Benson: color 의 무조건 산 돌들 ----------
-  function passAlive(b, color) {
-    const c = b.c, d = b.d, size = b.size;
-    const chainOf = new Int32Array(size).fill(-1), chains = [];
+  // 영역(색이 아닌 점으로 이어진 곳) 중 '어떤 그룹의 활로도 아닌 빈칸'이 있는 곳은 어느 그룹에도 집이 될 수 없으므로
+  // 끝까지 훑지 않고 버린다 (판 바깥쪽 넓은 빈 곳을 매번 훑지 않게. 결과는 Benson 그대로)
+  const CS = new Int32Array(1024), CI = new Int32Array(1024), RS = new Int32Array(1024), RI = new Int32Array(1024);
+  let PST = 0;
+  function benson(b, color) {
+    const c = b.c, d = b.d, st = ++PST;
+    const chains = [];
     for (const p of b.pts) {
-      if (c[p] !== color || chainOf[p] >= 0) continue;
-      const id = chains.length, st = [p], stones = [], libs = new Set();
-      chainOf[p] = id;
-      while (st.length) {
-        const q = st.pop(); stones.push(q);
-        for (let i = 0; i < 4; i++) { const r = q + d[i]; if (c[r] === color && chainOf[r] < 0) { chainOf[r] = id; st.push(r); } else if (c[r] === EMPTY) libs.add(r); }
-      }
-      chains.push({ stones, libs });
+      if (c[p] !== color || CS[p] === st) continue;
+      const id = chains.length, stack = [p], stones = [];
+      CS[p] = st; CI[p] = id;
+      while (stack.length) { const q = stack.pop(); stones.push(q); for (let i = 0; i < 4; i++) { const r = q + d[i]; if (c[r] === color && CS[r] !== st) { CS[r] = st; CI[r] = id; stack.push(r); } } }
+      chains.push(stones);
     }
-    // 색이 아닌 점(빈칸·상대 돌)으로 이어진 영역
-    const regOf = new Int32Array(size).fill(-1), regions = [];
-    for (const p of b.pts) {
-      if (c[p] === color || regOf[p] >= 0) continue;
-      const id = regions.length, st = [p], empties = [], adj = new Set();
-      regOf[p] = id;
-      while (st.length) {
-        const q = st.pop(); if (c[q] === EMPTY) empties.push(q);
-        for (let i = 0; i < 4; i++) { const r = q + d[i], v = c[r]; if (v === EDGE) continue; if (v === color) adj.add(chainOf[r]); else if (regOf[r] < 0) { regOf[r] = id; st.push(r); } }
+    const regions = [];
+    for (const stones of chains) for (const s of stones) for (let i = 0; i < 4; i++) {
+      const p = s + d[i], v = c[p];
+      if (v === EDGE || v === color || RS[p] === st) continue;
+      const id = regions.length, R = { empties: [], adj: [], junk: false }, stack = [p];
+      regions.push(R); RS[p] = st; RI[p] = id;
+      while (stack.length && !R.junk) {
+        const q = stack.pop();
+        if (c[q] === EMPTY) {
+          let lib = false; for (let j = 0; j < 4; j++) if (c[q + d[j]] === color) { lib = true; break; }
+          if (!lib) { R.junk = true; break; }
+          R.empties.push(q);
+        }
+        for (let j = 0; j < 4; j++) {
+          const r = q + d[j], w = c[r];
+          if (w === EDGE) continue;
+          if (w === color) { const ci = CI[r]; if (!R.adj.includes(ci)) R.adj.push(ci); }
+          else if (RS[r] === st) { if (RI[r] !== id) R.junk = true; } // 앞서 버린 영역과 이어짐 = 같은 영역
+          else { RS[r] = st; RI[r] = id; stack.push(r); }
+        }
       }
-      regions.push({ empties, adj });
     }
-    const aliveC = new Set(chains.map((_, i) => i)), aliveR = new Set(regions.map((_, i) => i));
+    const libOf = (e, ci) => { for (let j = 0; j < 4; j++) { const r = e + d[j]; if (c[r] === color && CI[r] === ci) return true; } return false; };
+    const aliveC = new Set(chains.map((_, i) => i)), aliveR = new Set();
+    regions.forEach((R, i) => { if (!R.junk) aliveR.add(i); });
     for (let changed = true; changed;) {
       changed = false;
       for (const ci of [...aliveC]) {
         let vital = 0;
         for (const ri of aliveR) {
           const R = regions[ri];
-          if (!R.adj.has(ci)) continue;
-          if (R.empties.every(e => chains[ci].libs.has(e))) vital++;
+          if (!R.adj.includes(ci)) continue;
+          if (R.empties.every(e => libOf(e, ci))) vital++;
         }
         if (vital < 2) { aliveC.delete(ci); changed = true; }
       }
       for (const ri of [...aliveR]) for (const ci of regions[ri].adj) if (!aliveC.has(ci)) { aliveR.delete(ri); changed = true; break; }
     }
-    const mark = new Uint8Array(size);
-    for (const ci of aliveC) for (const s of chains[ci].stones) mark[s] = 1;
+    return { chains, aliveC, st };
+  }
+  function passAlive(b, color) {
+    const { chains, aliveC } = benson(b, color), mark = new Uint8Array(b.size);
+    for (const ci of aliveC) for (const s of chains[ci]) mark[s] = 1;
     return mark;
   }
+  // p 의 돌(색 color)이 무조건 살았나
+  function aliveAt(b, color, p) { const { aliveC, st } = benson(b, color); return CS[p] === st && aliveC.has(CI[p]); }
 
   // ---------- 탐색 ----------
   function key(pr, b, passed) { let s = ''; for (const p of pr.zone) s += b.c[p]; return s + '|' + b.ko + '|' + b.turn + '|' + (passed ? 1 : 0); }
   // 수를 둔 새 판 (koFree 쪽은 패 금지를 무시한다)
-  function after(pr, b, m) { const nb = new Board(b.n); nb.copyFrom(b); if (b.turn === pr.koFree) nb.ko = 0; nb.play(m); return nb; }
+  function after(pr, b, m) { const nb = b.clone(); if (b.turn === pr.koFree) nb.ko = 0; nb.play(m); return nb; }
   // 이미 결판났으면 공격 쪽 승패(true/false), 아니면 null
   function terminal(pr, b) {
     const tgt = pr.target, def = 3 - pr.attacker;
     if (b.c[tgt] !== def) return true;                                  // 따임
     if (pr.escapeLibs && b.libs(tgt, pr.escapeLibs) >= pr.escapeLibs) return false; // 탈출
-    if (!pr.escapeLibs && passAlive(b, def)[tgt]) return false;         // 무조건 삶 (따내기 문제는 활로로만 본다)
+    if (!pr.escapeLibs && aliveAt(b, def, tgt)) return false;         // 무조건 삶 (따내기 문제는 활로로만 본다)
     return null;
   }
 
@@ -167,10 +185,12 @@ const Tsumego = (() => {
     return null;
   }
   // 두는 쪽 기준 승패: 'win' | 'lose'
-  function status(pr0, b, opts = {}) {
+  function status(pr0, b, opts = {}) { return statusEx(pr0, b, opts).res; }
+  // 계산 한도를 넘었는지도 함께 (넘었으면 res 를 믿을 수 없다)
+  function statusEx(pr0, b, opts = {}) {
     const pr = withOpts(pr0, opts), { tt, stat, depth } = ctx(pr, opts);
     const aw = attackerWins(pr, b, depth, false, tt, stat);
-    return (aw === (b.turn === pr.attacker)) ? 'win' : 'lose';
+    return { res: (aw === (b.turn === pr.attacker)) ? 'win' : 'lose', aborted: stat.aborted, nodes: stat.nodes };
   }
   // 방금 둔 쪽이 이번 차례를 한 번 쉬어도(상대가 두 번 둬도) 이기면 결판난 것으로 본다
   function settled(pr0, b, opts = {}) {
@@ -183,6 +203,20 @@ const Tsumego = (() => {
       if (status(pr, after(pr, nb, PASS), opts) === 'win') return false;
     }
     return true;
+  }
+  // settled 와 같되 계산 한도를 넘으면 aborted (그때는 '아직 결판 안 남'으로 다룬다)
+  function settledEx(pr0, b, opts = {}) {
+    const pr = withOpts(pr0, opts), opp = b.turn, mover = 3 - opp, moverAttacks = mover === pr.attacker;
+    const t = terminal(pr, b);
+    if (t !== null) return { settled: t === moverAttacks, aborted: false };
+    for (const m of [...orderedMoves(pr, b, opp), PASS]) {
+      const nb = after(pr, b, m), t1 = terminal(pr, nb);
+      if (t1 !== null) { if (t1 !== moverAttacks) return { settled: false, aborted: false }; continue; }
+      const st = statusEx(pr, after(pr, nb, PASS), opts);
+      if (st.aborted) return { settled: false, aborted: true };
+      if (st.res === 'win') return { settled: false, aborted: false };
+    }
+    return { settled: true, aborted: false };
   }
   // 지고 있는 쪽의 응수: 상대가 맞힐 수 있는 수가 가장 적게 남는 수 (가장 까다롭게 버틴다)
   function toughestReply(pr0, b, opts = {}) {
@@ -225,6 +259,6 @@ const Tsumego = (() => {
     return { id: def.id, board: b, attacker, target, region, zone, ladder: !!def.ladder, escapeLibs: def.ladder ? 3 : def.escapeLibs || 0, depth: def.depth || 0, toPlay: b.turn, koFree: 0 };
   }
 
-  return { passAlive, terminal, winningMoves, bestReply, status, settled, toughestReply, orderedMoves, fromDiagram };
+  return { passAlive, aliveAt, terminal, winningMoves, bestReply, status, statusEx, settled, settledEx, after, toughestReply, orderedMoves, fromDiagram };
 })();
 if (typeof module !== 'undefined') module.exports = Tsumego;

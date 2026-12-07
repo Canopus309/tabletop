@@ -14,3 +14,7 @@ tools/augnet/RESTART_TRAIN
 tools/augnet/PROGRESS.md
 tools/aug/results/
 chainB.log
+# 사진 문제 시험용 캡처 (남의 앱 화면이라 올리지 않는다)
+tools/scan/samples/
+tools/scan/samples.js
+tools/scan/deep.log
