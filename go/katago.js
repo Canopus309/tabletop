@@ -680,6 +680,18 @@ const Kata = (() => {
     const sign = b.turn === BLACK ? 1 : -1;
     return { own: Array.from(own), lead: sign * lead, blackWinrate: (sign * wl + 1) / 2 };
   }
+  // 판(Board) 하나의 정책을 대칭 평균으로 (사활 문제에서 컴퓨터가 자연스러운 수를 고를 때). 반환: { priors: Map(수 → 확률) }
+  async function policyBoard(board, komi) {
+    const cb = new Board(board.n); cb.copyFrom(board);
+    const root = new KNode(null, -1, cb); root.isRoot = true;
+    return queue(async () => {
+      const sy = backend === 'cpu' ? [0, 7] : backend === 'wasm' ? [0, 3, 5, 6] : [0, 1, 2, 3, 4, 5, 6, 7];
+      const rs = await evalNodes(Array(sy.length).fill(root), komi, { syms: sy });
+      const priors = new Map();
+      rs[0].moves.forEach((m, j) => { let s = 0; for (const r of rs) s += r.priors[j]; priors.set(m, s / rs.length); });
+      return { priors };
+    });
+  }
   // 정책만 보고 두기 (약한 단계용). 반환: {move, winrate(두는 사람), policy}
   async function policyEval(state) {
     const root = rootFromState(state);
@@ -687,6 +699,6 @@ const Kata = (() => {
     return { moves: r.moves, priors: r.priors, winrate: (r.wl + 1) / 2, lead: r.lead, board: root.board };
   }
 
-  return { load, setModel, evalPositions, analyzeBoard, get model() { return modelKey; }, warmup, analyze, think, ponder, stopPonder, resetSession, ownership, policyEval, ttScore, get backend() { return backend; }, get ready() { return !!net; }, _internal: { parseModel, buildNet, rootFromState, encode, ladders, evalNodes, search, rootStats, setNet: (n) => { net = n; }, getNet: () => net, getDesc: () => desc,
+  return { load, setModel, evalPositions, analyzeBoard, policyBoard, get model() { return modelKey; }, warmup, analyze, think, ponder, stopPonder, resetSession, ownership, policyEval, ttScore, get backend() { return backend; }, get ready() { return !!net; }, _internal: { parseModel, buildNet, rootFromState, encode, ladders, evalNodes, search, rootStats, setNet: (n) => { net = n; }, getNet: () => net, getDesc: () => desc,
     async useModelBytes(raw) { const d = parseModel(raw); const old = net; net = buildNet(d); desc = d; if (old) old.dispose(); sess.root = null; return d.name; } } };
 })();

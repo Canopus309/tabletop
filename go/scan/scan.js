@@ -370,7 +370,7 @@ async function judgeStart() {
   if (res.error) { msg('계산 중 오류가 났어요: ' + res.error, 'bad'); return; }
   if (res.kind === 'strict' || res.kind === 'ko' || res.kind === 'normal') {
     S.mode = 'exact'; S.kind = res.kind; S.kf = res.koFree; S.win = new Set(res.moves); S.first = res.moves.slice();
-    tags(); S.phase = 'play';
+    tags(); S.phase = 'play'; kataWarm();
     msg(res.kind === 'ko' ? '패 없이는 안 되고, <b>패를 내는 것</b>이 최선인 문제예요. 정답이라고 생각하는 곳에 두세요.' : res.kind === 'normal' ? '정답이라고 생각하는 곳에 두세요. (패는 양쪽 모두 팻감이 없다고 보고 판정해요)' : '정답이라고 생각하는 곳에 두세요.');
   } else if (res.kind === 'none') {
     S.mode = 'free'; S.kind = 'none'; tags(); S.phase = 'cont';
@@ -416,9 +416,10 @@ async function exactPlay(p) {
   if (st.settled) return solved();
   const t = await W('tough', { limit: 80000 });
   if (!alive(g) || t.cancelled) return;
-  await sleep(250); if (!alive(g)) return;
-  put(t.move);
-  let next = t.next;
+  const c = await pickTough(t); if (!alive(g)) return;
+  await sleep(150); if (!alive(g)) return;
+  put(c.move);
+  let next = c.next;
   if (next.aborted) { msg('계산하는 중' + spin); next = await W('win', { limit: 400000 }); if (!alive(g) || next.cancelled) return; }
   if (next.aborted) { S.mode = 'free'; tags(); S.phase = 'cont'; msg('여기부터는 계산이 너무 길어 판정 없이 두어 볼 수 있어요.'); return; }
   if (!next.moves.length) { S.failed = true; return endCont(false); }
@@ -431,7 +432,8 @@ async function wrongMove(p) {
   S.phase = 'wait'; msg('…');
   const r = await W('best', { limit: 150000 });
   if (!alive(g) || r.cancelled) return;
-  await sleep(300); if (!alive(g)) return;
+  r.move = await pickWin(r); if (!alive(g)) return;
+  await sleep(200); if (!alive(g)) return;
   // 컴퓨터의 반박이 패를 바로 되따내는 수면(팻감이 끝없다고 친 계산), 패가 나는 수라고 알린다
   if (r.move !== PASS && !D.b.isLegal(r.move, D.b.turn)) { sound('bad'); S.phase = 'wrong'; msg('패가 나는 수예요. 패 없이 해결하는 수가 있어요. <b>다시</b>를 눌러 보세요.', 'bad'); return; }
   put(r.move); sound('bad');
@@ -453,7 +455,8 @@ async function contPlay(p) {
   if (st.settled) return endCont(true);
   const r = await W('best', { limit: 120000 });
   if (!alive(g) || r.cancelled) return;
-  await sleep(250); if (!alive(g)) return;
+  r.move = await pickWin(r); if (!alive(g)) return;
+  await sleep(150); if (!alive(g)) return;
   let m = r.move;
   if (m !== PASS && !D.b.isLegal(m, D.b.turn) && D.b.turn !== S.kf) m = PASS;
   put(m);
@@ -476,6 +479,47 @@ function solved() {
   sound('win'); msg(S.kind === 'ko' ? '정답입니다! 패를 내는 것이 최선이에요.' : '정답입니다!', 'ok');
 }
 function markDone(v) { if (!P.done || v < P.done) { P.done = v; persist(); } }
+
+// ---------- 컴퓨터 응수 고르기 ----------
+// 사활 계산기는 맞고 틀림만 정하고, 똑같이 좋은 수가 여럿이면 KataGo 정책(사람이 둘 법한 수)으로 고른다.
+// KataGo 를 못 쓰면(불러오는 중·실패) 계산기 쪽에서 고른 수를 그대로 쓴다
+function kataWarm() {
+  if (typeof Kata === 'undefined' || S.kataTried) return;
+  S.kataTried = true;
+  Kata.load(() => { }, modelPref()).catch(() => { });
+}
+function kataPos() {
+  if (!S.kbx) S.kbx = ScanSetup.kataFrame(S.pr.board, S.r.region, 3 - S.pr.attacker);
+  const b = S.kbx.board.clone();
+  for (const m of S.moves) b.play(m === PASS || b.c[m] !== EMPTY ? PASS : m);
+  return b;
+}
+async function policyPick(moves, fallback) {
+  if (moves.length < 2 || typeof Kata === 'undefined' || !Kata.ready || !Kata.policyBoard) return fallback;
+  try {
+    const b = kataPos();
+    const r = await Promise.race([Kata.policyBoard(b, S.kbx.komi), sleep(2500).then(() => null)]);
+    if (!r) return fallback;
+    let best = fallback, bp = -1;
+    for (const m of moves) { const p = r.priors.get(m) || 0; if (p > bp) { bp = p; best = m; } }
+    return best;
+  } catch (e) { return fallback; }
+}
+// 지고 있는 쪽 응수: 손 빼기(패스)는 다른 수가 없을 때만
+async function pickTough(t) {
+  const cands = (t.cands || []).filter(c => !c.win);
+  if (!cands.length || (t.cands || []).some(c => c.win)) return t;
+  const pool = cands.filter(c => c.move !== PASS);
+  const m = await policyPick((pool.length ? pool : cands).map(c => c.move), t.move);
+  return cands.find(c => c.move === m) || t;
+}
+// 이기는 쪽 응수: 패를 바로 되따내는 수(팻감이 끝없다고 친 계산)는 다른 수가 없을 때만
+async function pickWin(r) {
+  const wins = (r.wins || []).filter(m => m !== PASS);
+  if (!r.winning || wins.length < 2) return r.move;
+  const legal = wins.filter(m => D.b.isLegal(m, D.b.turn));
+  return policyPick(legal.length ? legal : wins, legal.length && !legal.includes(r.move) ? legal[0] : r.move);
+}
 
 // ---------- AI 판정 모드 ----------
 const modelPref = () => settings.model === 'b15' ? 'b15' : 'b10';
@@ -588,9 +632,10 @@ async function showAnswer() {
     const st = await W('settled', { limit: 80000 }); if (!alive(g) || st.cancelled) return;
     if (st.settled) break;
     const t = await W('tough', { limit: 60000 }); if (!alive(g) || t.cancelled) return;
-    await sleep(500); if (!alive(g)) return;
-    put(t.move);
-    win = t.next.moves;
+    const c = await pickTough(t); if (!alive(g)) return;
+    await sleep(400); if (!alive(g)) return;
+    put(c.move);
+    win = c.next.moves;
   }
   S.phase = 'demo'; msg('정답 수순이에요' + (S.kind === 'ko' ? ' (패가 납니다)' : '') + '. <b>다시</b>를 눌러 직접 풀어 보세요.');
 }

@@ -41,21 +41,32 @@ onmessage = e => {
     } else if (q.cmd === 'win') {
       const w = Tsumego.winningMoves(pr, b, O); out = { moves: w.moves, aborted: w.aborted };
     } else if (q.cmd === 'tough') {
-      // 응수마다 사용자의 정답 수가 몇 개 남는지 보고, 가장 적게 남는(하나뿐인) 응수. 시간이 오래 걸리면 거기까지 본 것 중에서
-      const t0 = Date.now(), comp = b.turn, user = 3 - comp;
-      let best = null;
-      for (const m of [...Tsumego.orderedMoves(pr, b, comp), PASS]) {
-        const nb = Tsumego.after(pr0(pr, kf), b, m), t = Tsumego.terminal(pr, nb);
-        if (t !== null) { if (t === (comp === pr.attacker)) { best = { move: m, next: { moves: [], aborted: false }, score: -1 }; break; } continue; }
+      // 지고 있는 쪽(컴퓨터)의 응수 후보들과, 응수마다 남는 사용자의 정답 수. 3초 안에 본 데까지.
+      // 화면 쪽에서 KataGo 로 가장 자연스러운 후보를 고르고, 못 쓰면 여기서 고른 move 를 쓴다:
+      // 정답이 적게 남는 응수 · 단수에 스스로 들어가는 수(먹여치기 등)는 뒤로 (아무 뜻 없이 던지는 수처럼 보이므로)
+      const t0 = Date.now(), comp = b.turn, P0 = pr0(pr, kf), cands = [];
+      for (const m of [...Tsumego.orderedMoves(P0, b, comp), PASS]) {
+        const nb = Tsumego.after(P0, b, m), t = Tsumego.terminal(pr, nb);
+        if (t !== null) { if (t === (comp === pr.attacker)) { cands.length = 0; cands.push({ move: m, next: { moves: [], aborted: false }, score: -1 }); break; } continue; }
         const w = Tsumego.winningMoves(pr, nb, { koFree: kf, limit: Math.min(lim, 60000) });
-        const score = w.aborted ? 50 : w.moves.length === 0 ? -1 : w.moves.length + (m === PASS ? 0.5 : 0);
-        if (!best || score < best.score) best = { move: m, next: { moves: w.moves, aborted: w.aborted }, score };
-        if (score === -1 || Date.now() - t0 > 3000) break;
+        if (!w.aborted && !w.moves.length) { cands.length = 0; cands.push({ move: m, next: { moves: [], aborted: false }, score: -1 }); break; }
+        const sa = m !== PASS && nb.caps[comp] === b.caps[comp] && nb.libs(m, 2) === 1;
+        cands.push({ move: m, next: { moves: w.moves, aborted: w.aborted }, score: (w.aborted ? 6 : w.moves.length) + (sa ? 4 : 0) + (m === PASS ? 3 : 0) });
+        if (Date.now() - t0 > 3000) break;
       }
-      out = best || { move: PASS, next: { moves: [], aborted: true } };
+      const best = cands.slice().sort((a, c) => a.score - c.score)[0];
+      out = best ? { move: best.move, next: best.next, cands: cands.map(c => ({ move: c.move, next: c.next, win: c.score === -1 })) } : { move: PASS, next: { moves: [], aborted: true }, cands: [] };
     } else if (q.cmd === 'best') {
-      const m = Tsumego.bestReply(pr, b, O);
-      out = { move: m === null ? Tsumego.toughestReply(pr, b, { koFree: kf, limit: 30000 }) : m, winning: m !== null };
+      // 이기는 쪽(컴퓨터)의 수: 이기는 수를 모두 찾아 화면 쪽에서 KataGo 로 고르게 하고, 여기서는 따내는 수 · 방금 둔 수 옆을 먼저
+      const w = Tsumego.winningMoves(pr, b, O), last = (q.moves || []).length ? q.moves[q.moves.length - 1] : 0;
+      if (!w.aborted && w.moves.length) {
+        const comp = b.turn, rank = m => { const nb = Tsumego.after(pr0(pr, kf), b, m); return (nb.caps[comp] - b.caps[comp]) * 10 + (last && b.d.some(d => m + d === last) ? 5 : 0); };
+        const pick = w.moves.slice().sort((a, c) => rank(c) - rank(a))[0];
+        out = { move: pick, wins: w.moves, winning: true };
+      } else {
+        const m = Tsumego.bestReply(pr, b, O);
+        out = { move: m === null ? Tsumego.toughestReply(pr, b, { koFree: kf, limit: 30000 }) : m, wins: m === null ? [] : [m], winning: m !== null };
+      }
     } else if (q.cmd === 'settled') {
       out = Tsumego.settledEx(pr, b, O);
     }
